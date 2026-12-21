@@ -1,6 +1,6 @@
 #
-# Copyright (C) 2024 Linux Studio Plugins Project <https://lsp-plug.in/>
-#           (C) 2024 Vladimir Sadovnikov <sadko4u@gmail.com>
+# Copyright (C) 2026 Linux Studio Plugins Project <https://lsp-plug.in/>
+#           (C) 2026 Vladimir Sadovnikov <sadko4u@gmail.com>
 #
 # This file is part of damage-detector
 #
@@ -27,6 +27,20 @@ ifeq ($(PLATFORM),OpenBSD)
   X_AR_TOOL          := ar
   X_LD_TOOL          := ld
   X_PKG_CONFIG       := pkg-config
+else ifeq ($(PLATFORM),BSD)
+  X_CC_TOOL          := clang
+  X_CXX_TOOL         := clang++
+  X_AS_TOOL          := as
+  X_AR_TOOL          := ar
+  X_LD_TOOL          := ld
+  X_PKG_CONFIG       := pkg-config
+else ifeq ($(PLATFORM),MacOS)
+  X_CC_TOOL          := clang
+  X_CXX_TOOL         := clang++
+  X_AS_TOOL          := as
+  X_AR_TOOL          := ar
+  X_LD_TOOL          := ld
+  X_PKG_CONFIG       := pkg-config
 else
   X_CC_TOOL          := gcc
   X_CXX_TOOL         := g++
@@ -49,26 +63,40 @@ PHP                ?= $(X_PHP_TOOL)
 PKG_CONFIG         ?= $(X_PKG_CONFIG)
 
 # Define tool variables for host build
-HOST_CC            ?= $(CC)
-HOST_CXX           ?= $(CXX)
-HOST_AS            ?= $(AS)
-HOST_AR            ?= $(AR)
-HOST_LD            ?= $(LD)
-HOST_PHP           ?= $(PHP)
-HOST_PKG_CONFIG    ?= $(PKG_CONFIG)
+ifeq ($(call fcheck,crosscompile,$(BUILD_FEATURES),ON),ON)
+  HOST_CC            ?= $(X_CC_TOOL)
+  HOST_CXX           ?= $(X_CXX_TOOL)
+  HOST_AS            ?= $(X_AS_TOOL)
+  HOST_AR            ?= $(X_AR_TOOL)
+  HOST_LD            ?= $(X_LD_TOOL)
+  HOST_PHP           ?= $(X_PHP_TOOL)
+  HOST_PKG_CONFIG    ?= $(X_PKG_CONFIG)
+else
+  HOST_CC            ?= $(CC)
+  HOST_CXX           ?= $(CXX)
+  HOST_AS            ?= $(AS)
+  HOST_AR            ?= $(AR)
+  HOST_LD            ?= $(LD)
+  HOST_PHP           ?= $(PHP)
+  HOST_PKG_CONFIG    ?= $(PKG_CONFIG)
+endif
 
 # Miscellaneous tools
 GIT                ?= $(X_GIT_TOOL)
 INSTALL            ?= $(X_INSTALL_TOOL)
 
 # Patch flags and tools for (cross) build
-FLAG_RELRO          = -Wl,-z,relro,-z,now
-FLAG_STDLIB         = 
-CFLAGS_EXT          = $(ARCHITECTURE_CFLAGS)
-CXXFLAGS_EXT        = $(ARCHITECTURE_CFLAGS)
-EXE_FLAGS_EXT       = $(ARCHITECTURE_CFLAGS)
-SO_FLAGS_EXT        = $(ARCHITECTURE_CFLAGS)
-LDFLAGS_EXT         = $(ARCHITECTURE_LDFLAGS)
+FLAG_DEBUG         := -g3
+FLAG_RELRO         := -Wl,-z,relro,-z,now
+FLAG_STDLIB        := 
+FLAG_GC_SECTIONS   := -Wl,--gc-sections
+FLAG_AS_NEEDED     := -Wl,-as-needed
+NOARCH_CFLAGS      := 
+NOARCH_CXXFLAGS    := 
+NOARCH_EXE_FLAGS   := 
+NOARCH_SO_FLAGS    := 
+NOARCH_LDFLAGS     := 
+NOARCH_LDSCRIPT    :=
 
 ifeq ($(PLATFORM),Solaris)
   FLAG_RELRO          =
@@ -76,49 +104,56 @@ ifeq ($(PLATFORM),Solaris)
 else ifeq ($(PLATFORM),Windows)
   FLAG_RELRO          =
   FLAG_STDLIB         =
-  CFLAGS_EXT         += -DWINVER=0x600 -D_WIN32_WINNT=0x600
-  CXXFLAGS_EXT       += -DWINVER=0x600 -D_WIN32_WINNT=0x600
-  EXE_FLAGS_EXT      += -static-libgcc -static-libstdc++
-  SO_FLAGS_EXT       += -static-libgcc -static-libstdc++
-  LDFLAGS_EXT        += -T $(CURDIR)/make/ld-windows.script
+  FLAG_DEBUG          = -g3 -gdwarf-4
+  NOARCH_CFLAGS      += -DWINVER=0x600 -D_WIN32_WINNT=0x600
+  NOARCH_CXXFLAGS    += -DWINVER=0x600 -D_WIN32_WINNT=0x600
+  NOARCH_EXE_FLAGS   += -static-libgcc -static-libstdc++
+  NOARCH_SO_FLAGS    += -static-libgcc -static-libstdc++
+  NOARCH_LDSCRIPT     = -T $(CURDIR)/make/ld-windows.script
+else ifeq ($(PLATFORM),MacOS)
+  FLAG_RELRO          =
+  FLAG_GC_SECTIONS    =
+  FLAG_AS_NEEDED      =
+  NOARCH_CXXFLAGS    += -std=c++0x
+  NOARCH_LDFLAGS     += -keep_private_externs
 else ifeq ($(PLATFORM),BSD)
-  EXE_FLAGS_EXT      += -L/usr/local/lib
-  SO_FLAGS_EXT       += -L/usr/local/lib
+  NOARCH_EXE_FLAGS   += -L/usr/local/lib
+  NOARCH_SO_FLAGS    += -L/usr/local/lib
 endif
 
-ifeq ($(DEBUG),1)
-  CFLAGS_EXT         += -Og -g3 -DLSP_DEBUG -falign-functions=16
-  CXXFLAGS_EXT       += -Og -g3 -DLSP_DEBUG -falign-functions=16
+ifeq ($(call fcheck,debug,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -Og $(FLAG_DEBUG) -DLSP_DEBUG -falign-functions=16
+  NOARCH_CXXFLAGS    += -Og $(FLAG_DEBUG) -DLSP_DEBUG -falign-functions=16
 else
-  CFLAGS_EXT         += -O2
-  CXXFLAGS_EXT       += -O2
+  NOARCH_CFLAGS      += -O2
+  NOARCH_CXXFLAGS    += -O2
 endif
 
-ifeq ($(ASAN),1)
-  CFLAGS_EXT         += -fsanitize=address
-  CXXFLAGS_EXT       += -fsanitize=address
-  EXE_FLAGS_EXT      += -fsanitize=address
-  SO_FLAGS_EXT       += -fsanitize=address
+ifeq ($(call fcheck,asan,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -fsanitize=address
+  NOARCH_CXXFLAGS    += -fsanitize=address
+  NOARCH_EXE_FLAGS   += -fsanitize=address
+  NOARCH_SO_FLAGS    += -fsanitize=address
 endif
 
-ifeq ($(PROFILE),1)
-  CFLAGS_EXT         += -pg -DLSP_PROFILE
-  CXXFLAGS_EXT       += -pg -DLSP_PROFILE
+ifeq ($(call fcheck,profile,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -pg -DLSP_PROFILE
+  NOARCH_CXXFLAGS    += -pg -DLSP_PROFILE
 endif
 
-ifeq ($(TRACE),1)
-  CFLAGS_EXT         += -DLSP_TRACE
-  CXXFLAGS_EXT       += -DLSP_TRACE
+ifeq ($(call fcheck,trace,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -DLSP_TRACE
+  NOARCH_CXXFLAGS    += -DLSP_TRACE
 endif
 
-ifeq ($(STRICT),1)
-  CFLAGS_EXT         += -Werror
-  CXXFLAGS_EXT       += -Werror
+ifeq ($(call fcheck,strict,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -Werror
+  NOARCH_CXXFLAGS    += -Werror
 endif
 
-ifeq ($(TEST),1)
-  CFLAGS_EXT         += -DLSP_TESTING
-  CXXFLAGS_EXT       += -DLSP_TESTING
+ifeq ($(call fcheck,test,$(BUILD_FEATURES),ON),ON)
+  NOARCH_CFLAGS      += -DLSP_TESTING
+  NOARCH_CXXFLAGS    += -DLSP_TESTING
   EXPORT_SYMBOLS     ?= 1
 else
   ifeq ($(ARTIFACT_EXPORT_SYMBOLS),1)
@@ -129,8 +164,8 @@ else
 endif
 
 ifneq ($(EXPORT_SYMBOLS),1)
-  CFLAGS_EXT         += -fvisibility=hidden
-  CXXFLAGS_EXT       += -fvisibility=hidden
+  NOARCH_CFLAGS      += -fvisibility=hidden
+  NOARCH_CXXFLAGS    += -fvisibility=hidden
 endif
 
 ifneq ($(ARTIFACT_EXPORT_HEADERS),0)
@@ -140,18 +175,18 @@ else
 endif
 
 # Define flags for (cross) build
-CFLAGS             += \
-  $(CFLAGS_EXT) \
+NOARCH_CFLAGS      += \
   -fdata-sections \
   -ffunction-sections \
   -fno-asynchronous-unwind-tables \
   -pipe \
   -Wall
+CFLAGS             += $(ARCHITECTURE_CFLAGS) $(NOARCH_CFLAGS)
+HOST_CFLAGS        += $(HOST_ARCHITECTURE_CFLAGS) $(NOARCH_CFLAGS)
 
 CDEFS              += -DLSP_INSTALL_PREFIX=\\\"$(PREFIX)\\\"
   
-CXXFLAGS           += \
-  $(CXXFLAGS_EXT) \
+NOARCH_CXXFLAGS    += \
   -fno-exceptions \
   -fno-rtti \
   -fdata-sections \
@@ -159,35 +194,41 @@ CXXFLAGS           += \
   -fno-asynchronous-unwind-tables \
   -pipe \
   -Wall
+CXXFLAGS           += $(ARCHITECTURE_CFLAGS) $(NOARCH_CXXFLAGS)
+HOST_CXXFLAGS      += $(HOST_ARCHITECTURE_CFLAGS) $(NOARCH_CXXFLAGS)
 
 CXXDEFS            += -DLSP_INSTALL_PREFIX=\\\"$(PREFIX)\\\"
 
 INCLUDE            :=
-LDFLAGS            := $(LDFLAGS_EXT) -r
-EXE_FLAGS          := $(EXE_FLAGS_EXT) $(FLAG_RELRO) -Wl,--gc-sections
-SO_FLAGS           := $(SO_FLAGS_EXT) $(FLAG_RELRO) -Wl,--gc-sections -shared $(FLAG_STDLIB) -fPIC 
 
-# Define flags for host build
-HOST_CFLAGS        := $(CFLAGS)
-HOST_CDEFS         := $(CDEFS)
-HOST_CXXFLAGS      := $(CXXFLAGS)
-HOST_CXXDEFS       := $(CXXDEFS)
-HOST_LDFLAGS       := $(LDFLAGS)
-HOST_EXE_FLAGS     := $(EXE_FLAGS)
-HOST_SO_FLAGS      := $(SO_FLAGS)
+NOARCH_LDFLAGS     += -r
+LDFLAGS            := $(ARCHITECTURE_LDFLAGS) $(NOARCH_LDFLAGS)
+HOST_LDFLAGS       := $(HOST_ARCHITECTURE_LDFLAGS) $(NOARCH_LDFLAGS)
+
+LDSCRIPT           := $(NOARCH_LDSCRIPT)
+HOST_LDSCRIPT      := $(NOARCH_LDSCRIPT)
+
+NOARCH_EXE_FLAGS   += $(FLAG_RELRO) $(FLAG_GC_SECTIONS) $(FLAG_AS_NEEDED)
+EXE_FLAGS          := $(ARCHITECTURE_CFLAGS) $(NOARCH_EXE_FLAGS)
+HOST_EXE_FLAGS     := $(HOST_ARCHITECTURE_CFLAGS) $(NOARCH_EXE_FLAGS)
+
+NOARCH_SO_FLAGS    += $(FLAG_RELRO) $(FLAG_GC_SECTIONS) $(FLAG_AS_NEEDED) -shared $(FLAG_STDLIB) -fPIC 
+SO_FLAGS           := $(ARCHITECTURE_CFLAGS) $(NOARCH_SO_FLAGS)
+HOST_SO_FLAGS      := $(HOST_ARCHITECTURE_CFLAGS) $(NOARCH_SO_FLAGS)
 
 # The overall list of exported variables
 TOOL_VARS := \
   GIT INSTALL \
   PKG_CONFIG AS AR CC CXX LD PHP \
-  CFLAGS CDEFS CXXFLAGS CXXDEFS LDFLAGS EXE_FLAGS SO_FLAGS \
+  CFLAGS CDEFS CXXFLAGS CXXDEFS LDFLAGS LDSCRIPT EXE_FLAGS SO_FLAGS \
   INCLUDE \
   HOST_PKG_CONFIG HOST_AS HOST_AR HOST_CC HOST_CXX HOST_LD HOST_PHP \
-  HOST_CFLAGS HOST_CDEFS HOST_CXXFLAGS HOST_CXXDEFS HOST_LDFLAGS HOST_EXE_FLAGS HOST_SO_FLAGS \
+  HOST_CFLAGS HOST_CDEFS HOST_CXXFLAGS HOST_CXXDEFS HOST_LDFLAGS HOST_LDSCRIPT HOST_EXE_FLAGS HOST_SO_FLAGS
   
 
 .PHONY: toolvars
 toolvars:
+	echo ""
 	echo "List of tool variables:"
 	echo "  AR                        Archiver tool for target build"
 	echo "  AS                        Assembler tool for target build"
@@ -220,4 +261,13 @@ toolvars:
 	echo "  PKG_CONFIG                Installed package management tool for target build"
 	echo "  SO_FLAGS                  Flags to link shared object/library files for target build"
 	echo ""
-
+	echo "Available compilation FEATURES:"
+	echo "  asan                      Build with address sanitizer enabled"
+	echo "  crosscompile              Build with additional debug information and debug logs enabled"
+	echo "  debug                     Build with additional debug information and debug logs enabled"
+	echo "  devel                     Use development (SSH) links for remote repositories instead of HTTPS"
+	echo "  profile                   Build with gprof profiling options"
+	echo "  strict                    Strict compilation: treat all compilation warning as errors"
+	echo "  test                      Enable tests and build test binary"
+	echo "  trace                     Enable output of additional trace logs"
+	echo ""

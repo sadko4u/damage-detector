@@ -2,6 +2,10 @@
 * RECENT CHANGES
 *******************************************************************************
 
+=== 1.0.2 ===
+
+* Updated dependencies: new DSP optimizations in lsp-dsp-lib.
+
 === 1.0.1 ===
 
 * Added proper GStreamer plugin installation path detection.

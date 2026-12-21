@@ -1,6 +1,6 @@
 #
-# Copyright (C) 2024 Linux Studio Plugins Project <https://lsp-plug.in/>
-#           (C) 2024 Vladimir Sadovnikov <sadko4u@gmail.com>
+# Copyright (C) 2026 Linux Studio Plugins Project <https://lsp-plug.in/>
+#           (C) 2026 Vladimir Sadovnikov <sadko4u@gmail.com>
 #
 # This file is part of damage-detector
 #
@@ -22,5 +22,5 @@
 ARTIFACT_ID                 = DAMAGE_DETECTOR
 ARTIFACT_NAME               = damage-detector
 ARTIFACT_DESC               = Damage Detector - a GStreamer plugin for detecting audio stream corruptions
-ARTIFACT_VERSION            = 1.0.1
+ARTIFACT_VERSION            = 1.0.2
 
